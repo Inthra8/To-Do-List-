@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจัดการงาน To-Do List (ธีมม่วงพาสเทล & ผีเสื้อ)</title>
+    <style>
+        /* ==========================================
+           1. ตั้งค่าพื้นฐาน และธีมสี (CSS Variables)
+           ========================================== */
+        :root {
+            /* โหมดปกติ: เน้นสีม่วงพาสเทลหวานๆ */
+            --bg-main: #f3eafb;
+            --bg-card: #ffffff;
+            --text-main: #4a345a;
+            --text-sub: #7b608d;
+            --primary: #a384df;
+            --primary-hover: #8e6cd0;
+            --border: #e2daf0;
+            
+            /* สีของระดับความสำคัญและสถานะ */
+            --priority-low: #87dcc0;
+            --priority-medium: #ffd175;
+            --priority-high: #ff9ebb;
+            --status-done: #b3e5fc;
+        }
+
+        [data-theme="dark"] {
+            /* โหมดมืด: ม่วงกลางคืน */
+            --bg-main: #251b30;
+            --bg-card: #342844;
+            --text-main: #f1ebf7;
+            --text-sub: #c5b6d0;
+            --primary: #b39ddb;
+            --primary-hover: #ce93d8;
+            --border: #4a3b5c;
+            
+            --priority-low: #388e3c;
+            --priority-medium: #f57c00;
+            --priority-high: #d32f2f;
+            --status-done: #0288d1;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Sarabun', sans-serif;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            position: relative;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        /* ==========================================
+           2. แอนิเมชันผีเสื้อบิน (Butterfly Effect)
+           ========================================== */
+        .butterfly-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none; /* ทำให้คลิกทะลุผีเสื้อได้ ไม่บังปุ่ม */
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        .butterfly {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: var(--primary);
+            opacity: 0.6;
+            border-radius: 50% 50% 0 50%;
+            transform: rotate(45deg);
+            animation: fly 15s linear infinite;
+        }
+
+        /* ปีกผีเสื้อซ้ายขวา */
+        .butterfly::before, .butterfly::after {
+            content: '';
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: inherit;
+            border-radius: 50%;
+        }
+        .butterfly::before { top: -8px; left: 0; animation: flap 0.2s ease-in-out infinite alternate; }
+        .butterfly::after { left: -8px; top: 0; animation: flap 0.2s ease-in-out infinite alternate-reverse; }
+
+        /* แอนิเมชันขยับปีก */
+        @keyframes flap {
+            0% { transform: scale(0.8) rotate(10deg); }
+            100% { transform: scale(1.2) rotate(-10deg); }
+        }
+
+        /* แอนิเมชันการบินเฉียงขึ้นบน */
+        @keyframes fly {
+            0% {
+                transform: bottom(-50px) translateX(0) rotate(45deg);
+                opacity: 0;
+                top: 110vh;
+            }
+            10% { opacity: 0.7; }
+            90% { opacity: 0.7; }
+            100% {
+                top: -50px;
+                transform: translateX(150px) rotate(35deg);
+                opacity: 0;
+            }
+        }
+
+        /* ==========================================
+           3. การจัดเลย์เอาต์หน้าจอ (Layout & Components)
+           ========================================== */
+        .container {
+            width: 100%;
+            max-width: 900px;
+            position: relative;
+            z-index: 1; /* อยู่เหนือกองทัพผีเสื้อ */
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            background: var(--bg-card);
+            padding: 20px;
+            border-radius: 20px;
+            box-shadow: 0 8px 20px rgba(163, 132, 223, 0.15);
+            border: 1px solid var(--border);
+        }
+
+        header h1 {
+            font-size: 24px;
+            color: var(--text-main);
+        }
+
+        /* ปุ่มต่างๆ */
+        .btn {
+            padding: 10px 18px;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s;
+        }
+
+        .btn-primary { background-color: var(--primary); color: white; }
+        .btn-primary:hover { background-color: var(--primary-hover); }
+        .btn-danger { background-color: var(--priority-high); color: var(--text-main); }
+        .btn-theme { background-color: var(--border); color: var(--text-main); }
+
+        /* การ์ดแดชบอร์ด (Dashboard) */
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .stat-card {
+            background: var(--bg-card);
+            padding: 15px;
+            border-radius: 16px;
+            text-align: center;
+            box-shadow: 0 4px 12px rgba(163, 132, 223, 0.1);
+            border: 1px solid var(--border);
+        }
+
+        .stat-card h3 { font-size: 14px; color: var(--text-sub); margin-bottom: 5px; }
+        .stat-card p { font-size: 24px; font-weight: bold; color: var(--primary); }
+
+        /* ฟอร์มและระบบกรองข้อมูล */
+        .card {
+            background: var(--bg-card);
+            padding: 25px;
+            border-radius: 20px;
+            margin-bottom: 25px;
+            box-shadow: 0 6px 15px rgba(0,0,0,0.05);
+            border: 1px solid var(--border);
+        }
+
+        .card h2 { font-size: 18px; margin-bottom: 15px; color: var(--text-main); }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .form-group label { font-size: 13px; color: var(--text-sub); font-weight: bold; }
+        
+        input, select {
+            padding: 10px;
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            background: var(--bg-card);
+            color: var(--text-main);
+            outline: none;
+            font-size: 14px;
+        }
+        input:focus, select:focus { border-color: var(--primary); }
+
+        /* ส่วนรายการงาน (Task Item) */
+        .task-list { display: flex; flex-direction: column; gap: 12px; }
+        
+        .task-item {
+            background: var(--bg-card);
+            padding: 15px 20px;
+            border-radius: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 6px solid var(--primary);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.02);
+            border-top: 1px solid var(--border);
+            border-right: 1px solid var(--border);
+            border-bottom: 1px solid var(--border);
+        }
+
+        /* สีขอบซ้ายตามความสำคัญ */
+        .task-item.p-low { border-left-color: var(--priority-low); }
+        .task-item.p-medium { border-left-color: var(--priority-medium); }
+        .task-item.p-high { border-left-color: var(--priority-high); }
+        .task-item.status-done { opacity: 0.6; background-color: rgba(179, 229, 252, 0.1); }
+
+        .task-info h4 { font-size: 16px; margin-bottom: 4px; }
+        .task-meta { font-size: 12px; color: var(--text-sub); display: flex; gap: 12px; flex-wrap: wrap; }
+        .badge { padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: bold; }
+        
+        .task-actions { display: flex; gap: 8px; }
+        .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 8px; border: none; cursor: pointer; }
+
+        /* สไตล์ตารางสรุปรายวิชา */
+        .subject-table {
+            width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px;
+        }
+        .subject-table th, .subject-table td {
+            text-align: left; padding: 10px; border-bottom: 1px solid var(--border);
+        }
+        .subject-table th { color: var(--text-sub); }
+
+        /* Responsive สำหรับมือถือ */
+        @media (max-width: 600px) {
+            header { flex-direction: column; gap: 15px; text-align: center; }
+            .task-item { flex-direction: column; align-items: flex-start; gap: 15px; }
+            .task-actions { width: 100%; justify-content: flex-end; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- กองทัพผีเสื้อพาสเทลบนพื้นหลัง -->
+    <div class="butterfly-container" id="butterflyContainer"></div>
+
+    <div class="container">
+        <!-- ส่วนหัวเว็บ -->
+        <header>
+            <h1>🦋 บันทึกงานพาสเทลสุดน่ารัก</h1>
+            <button class="btn btn-theme" id="themeToggle" onclick="toggleTheme()">🌙 โหมดมืด</button>
+        </header>
+
+        <!-- หน้าจอรายงาน (Dashboard) -->
+        <div class="dashboard">
+            <div class="stat-card"><h3>งานทั้งหมด</h3><p id="statAll">0</p></div>
+            <div class="stat-card"><h3>ยังไม่เสร็จ</h3><p id="statPending">0</p></div>
+            <div class="stat-card"><h3>เสร็จแล้ว</h3><p id="statDone">0</p></div>
+            <div class="stat-card" style="border: 1px solid var(--priority-high)">
